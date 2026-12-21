@@ -3,27 +3,57 @@ from typing import List, Tuple
 
 import numpy as np
 
-from src.wave import Rules, Wave, domains_to_masks
+from src.wave import MAX_CACHED_DOMAINS, Rules, Wave, domains_to_masks
 
 CONTRADICTION = -2
 WAVE_COLLAPSED = -1
 RUNNING = 0
 
 
-def get_min_entropy_coordinates(coefficient_matrix: np.ndarray, frequencies: List[int]) -> Tuple[int, int, int]:
+class Distribution:
+    """
+    The probability distribution of the patterns, with the values that are derived from it for every domain.
+    """
+
+    def __init__(self, frequencies: List[int]):
+        """
+        :param frequencies: List of frequencies of patterns in the wave
+        """
+        self.frequencies = np.array(frequencies)
+        self.prob = self.frequencies / np.sum(self.frequencies)
+        self.choice_cache = {}
+
+    def choose(self, domain: int) -> int:
+        """
+        Chooses a pattern randomly, weighted by the frequencies. Equivalent to np.random.choice with probabilities.
+
+        :param domain: The domain of a cell
+        :return: The index of the chosen pattern
+        """
+        options = self.choice_cache.get(domain)
+        if options is None:
+            relevant_ind = np.flatnonzero(domains_to_masks([domain], len(self.prob))[0])
+            relevant_freq = self.frequencies[relevant_ind]
+            cumulative = (relevant_freq / np.sum(relevant_freq)).cumsum()
+            options = relevant_ind, cumulative / cumulative[-1]
+            if len(self.choice_cache) >= MAX_CACHED_DOMAINS:
+                self.choice_cache.clear()
+            self.choice_cache[domain] = options
+        relevant_ind, cumulative = options
+        return int(relevant_ind[cumulative.searchsorted(np.random.random_sample(), side='right')])
+
+
+def get_min_entropy_coordinates(coefficient_matrix: np.ndarray, distribution: Distribution) -> Tuple[int, int, int]:
     """
     Calculate the coordinates of the cell with the minimum entropy, and returns the row, column and the state of
     the wave (collapsed/running)
 
     :param coefficient_matrix: A matrix of coefficients representing the wave state
-    :param frequencies: List of frequencies of patterns in the wave
+    :param distribution: The probability distribution of the patterns
     :return: Tuple of integers: row, column, state of wave (collapsed/running)
     """
-    # Calculate the probability of each pattern
-    prob = np.array(frequencies) / np.sum(frequencies)
-
     # Calculate the entropies for each cell
-    entropies = np.sum(coefficient_matrix.astype(int) * prob, axis=2)
+    entropies = np.sum(coefficient_matrix.astype(int) * distribution.prob, axis=2)
 
     # Set entropy to 0 for all collapsed cells
     entropies[np.sum(coefficient_matrix, axis=2) == 1] = 0
@@ -87,13 +117,13 @@ def propagate(min_entropy_pos: Tuple[int, int], wave: Wave, rules: Rules, direct
                     propagation_queue.append(adjacent_cell)
 
 
-def observe(wave: Wave, frequencies: List[int]) -> Tuple[Tuple[int, int], int]:
+def observe(wave: Wave, distribution: Distribution) -> Tuple[Tuple[int, int], int]:
     """
     The function preforms the 'observe' phase oof the wfc algorithm. it searches for the cell with the minimal entropy,
     and collapses it, based on possible patterns in the cell and there respective frequencies.
 
     :param wave: The wave, updated in place
-    :param frequencies: A list of integers representing the frequency of each pattern withing the input_examples image
+    :param distribution: The probability distribution of the patterns
     :return: A tuple containing:
      1. A tuple of integers representing the position of the cell with the lowest entropy.
      2. An integer representing the status of the wave function.
@@ -102,23 +132,10 @@ def observe(wave: Wave, frequencies: List[int]) -> Tuple[Tuple[int, int], int]:
     if wave.contradiction:
         return (-1, -1), CONTRADICTION
     # Get min pos
-    row, col, status = get_min_entropy_coordinates(wave.to_matrix(), frequencies)
+    row, col, status = get_min_entropy_coordinates(wave.to_matrix(), distribution)
     # Collapse the cell at the min pos, if not fully collapsed
     if status == RUNNING:
         ind = wave.index((row, col))
-        wave.cells[ind] = 1 << choose_pattern(wave.cells[ind], frequencies)
+        wave.cells[ind] = 1 << distribution.choose(wave.cells[ind])
         wave.num_collapsed += 1
     return (row, col), status
-
-
-def choose_pattern(domain: int, frequencies: List[int]) -> int:
-    """
-    Chooses a pattern randomly, weighted by the frequencies.
-
-    :param domain: The domain of a cell
-    :param frequencies: A list of integers representing the frequency of each pattern withing the input_examples image
-    :return: The index of the chosen pattern
-    """
-    relevant_ind = np.flatnonzero(domains_to_masks([domain], len(frequencies))[0])
-    relevant_freq = np.array(frequencies)[relevant_ind]
-    return int(np.random.choice(relevant_ind, p=relevant_freq / np.sum(relevant_freq)))

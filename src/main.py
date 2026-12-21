@@ -1,7 +1,7 @@
 import numpy as np
 
 from src.initiatilzation import initialize
-from src.iteration import WAVE_COLLAPSED, observe, CONTRADICTION, propagate
+from src.iteration import Distribution, WAVE_COLLAPSED, observe, CONTRADICTION, propagate
 from src.rendering import image_from_coefficients, progress_bar, show_iteration, save_iterations_to_video, \
     save_collapsed_wave, NUM_OF_ITERATIONS_BETWEEN_RENDER
 
@@ -30,6 +30,7 @@ def wave_function_collapse(input_path: str, pattern_size: int, out_height: int, 
     # Get the initial wave, patterns, frequencies, rules and directions of offsets
     wave, directions, frequencies, patterns, rules = initialize(input_path, pattern_size, out_height, out_width, flip,
                                                                 rotate)
+    distribution = Distribution(frequencies)
 
     # Initialize control parameters
     status = 1
@@ -43,7 +44,7 @@ def wave_function_collapse(input_path: str, pattern_size: int, out_height: int, 
     while status != WAVE_COLLAPSED:
         iteration += 1
         # Observe and collapse
-        min_entropy_pos, status = observe(wave, frequencies)
+        min_entropy_pos, status = observe(wave, distribution)
 
         if status == CONTRADICTION:
             print(FOUND_CONTRADICTION_MSG)
