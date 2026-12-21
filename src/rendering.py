@@ -6,6 +6,8 @@ from PIL import Image as Img
 from matplotlib import pyplot as plt
 from moviepy.video.io.ImageSequenceClip import ImageSequenceClip
 
+from src.wave import Wave, domains_to_masks
+
 DEFAULT_FPS = 30  # Fps of the output video
 DEFAULT_VIDEO_LENGTH = 6  # Length of the output video
 DEFAULT_OUT_VID_HEIGHT = 1000  # Vertical size (in pixels) of the output video, preserves the original aspect ratio
@@ -95,6 +97,30 @@ def image_from_coefficients(coefficient_matrix: np.ndarray, patterns: np.ndarray
     # Every cell is the sum of the colors of its valid patterns, divided by their number
     color_sums = coefficient_matrix.astype(float) @ patterns[:, 0, 0].astype(float)
     return (color_sums / np.sum(coefficient_matrix, axis=2, keepdims=True)).astype(int)
+
+
+class Preview:
+    """
+    An image of the state of the wave mid-run, same as image_from_coefficients, that only redraws the changed cells
+    """
+
+    def __init__(self, wave: Wave, patterns: np.ndarray):
+        """
+        :param wave: The wave
+        :param patterns: The ndarray of the patterns
+        """
+        self.patterns = patterns
+        self.image = image_from_coefficients(wave.to_matrix(), patterns).astype(np.uint8)
+
+    def update(self, wave: Wave) -> None:
+        """
+        Redraws the cells that were changed up to the last observation
+        :param wave: The wave
+        """
+        if wave.observed_changes:
+            rows, cols = np.divmod(np.array(wave.observed_changes), wave.stride)
+            masks = domains_to_masks([wave.cells[ind] for ind in wave.observed_changes], wave.num_patterns)
+            self.image[rows - wave.border, cols - wave.border] = image_from_coefficients(masks[None], self.patterns)[0]
 
 
 def num_of_collapsed_cells(coefficient_matrix: np.ndarray) -> int:

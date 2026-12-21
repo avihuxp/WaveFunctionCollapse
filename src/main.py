@@ -2,7 +2,7 @@ import numpy as np
 
 from src.initiatilzation import initialize
 from src.iteration import Distribution, WAVE_COLLAPSED, observe, CONTRADICTION, propagate
-from src.rendering import image_from_coefficients, progress_bar, progress_percentage, show_iteration, save_iterations_to_video, \
+from src.rendering import Preview, progress_bar, progress_percentage, show_iteration, save_iterations_to_video, \
     save_collapsed_wave, NUM_OF_ITERATIONS_BETWEEN_RENDER
 
 WAVE_COLLAPSED_MSG = "\nwave collapsed!"
@@ -39,7 +39,8 @@ def wave_function_collapse(input_path: str, pattern_size: int, out_height: int, 
 
     # If render_video, initialize the images list
     if render_video:
-        images = [image_from_coefficients(wave.to_matrix(), patterns)]
+        preview = Preview(wave, patterns)
+        images = [preview.image.copy()]
 
     # Iterate over the steps of the algorithm: observe, collapse, propagate until the wave collapses
     while status != WAVE_COLLAPSED:
@@ -58,7 +59,8 @@ def wave_function_collapse(input_path: str, pattern_size: int, out_height: int, 
 
         # If render_video, add current iteration to the images list
         if render_video:
-            images.append(image_from_coefficients(wave.to_matrix(), patterns))
+            preview.update(wave)
+            images.append(preview.image.copy())
 
         # If the wave collapsed, stop the iterations
         if status == WAVE_COLLAPSED:
