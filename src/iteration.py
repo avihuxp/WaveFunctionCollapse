@@ -129,6 +129,10 @@ def propagate(min_entropy_pos: Tuple[int, int],
                 if not np.array_equal(coefficient_matrix[adjacent_cell_pos], updated_cell):
                     coefficient_matrix[adjacent_cell_pos] = updated_cell
 
+                    # A cell never regains patterns, so a cell with no patterns is a contradiction
+                    if not np.any(updated_cell):
+                        return coefficient_matrix
+
                     # if the adjacent cell is not in the propagation_queue, add it
                     if adjacent_cell_pos not in queued:
                         queued.add(adjacent_cell_pos)
