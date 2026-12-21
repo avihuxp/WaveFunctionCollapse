@@ -21,7 +21,28 @@ class Distribution:
         """
         self.frequencies = np.array(frequencies)
         self.prob = self.frequencies / np.sum(self.frequencies)
-        self.choice_cache = {}
+        self.entropy_cache, self.choice_cache = {}, {}
+
+    def entropies(self, domains: List[int]) -> List[float]:
+        """
+        :param domains: The domains of some cells
+        :return: The entropy of every one of the cells, infinity if the cell is collapsed
+        """
+        cache = self.entropy_cache
+        if len(cache) >= MAX_CACHED_DOMAINS:
+            cache.clear()
+        missing = []
+        for domain in set(domains).difference(cache):
+            if domain & (domain - 1) == 0:
+                cache[domain] = np.inf
+            else:
+                missing.append(domain)
+        if missing:
+            # Many cells have the exact same entropy and one of them is chosen randomly, so the order of the floating
+            # point summation is a part of the behavior. Do not replace with a sum of only the valid patterns
+            sums = np.sum(domains_to_masks(missing, len(self.prob)) * self.prob, axis=1)
+            cache.update(zip(missing, sums.tolist()))
+        return [cache[domain] for domain in domains]
 
     def choose(self, domain: int) -> int:
         """
@@ -43,34 +64,39 @@ class Distribution:
         return int(relevant_ind[cumulative.searchsorted(np.random.random_sample(), side='right')])
 
 
-def get_min_entropy_coordinates(coefficient_matrix: np.ndarray, distribution: Distribution) -> Tuple[int, int, int]:
+def update_entropies(wave: Wave, distribution: Distribution) -> None:
     """
-    Calculate the coordinates of the cell with the minimum entropy, and returns the row, column and the state of
+    Updates the entropies of the cells that were changed since the last observation.
+
+    :param wave: The wave
+    :param distribution: The probability distribution of the patterns
+    """
+    if wave.entropies is None:
+        wave.entropies = np.full(wave.height * wave.width, distribution.entropies([(1 << wave.num_patterns) - 1])[0])
+    wave.observed_changes = list(wave.changed)
+    wave.changed.clear()
+    if wave.observed_changes:
+        border, stride, width = wave.border, wave.stride, wave.width
+        positions = [(ind // stride - border) * width + ind % stride - border for ind in wave.observed_changes]
+        wave.entropies[positions] = distribution.entropies([wave.cells[ind] for ind in wave.observed_changes])
+
+
+def get_min_entropy_coordinates(wave: Wave) -> Tuple[int, int, int]:
+    """
+    Get the coordinates of the cell with the minimum entropy, and returns the row, column and the state of
     the wave (collapsed/running)
 
-    :param coefficient_matrix: A matrix of coefficients representing the wave state
-    :param distribution: The probability distribution of the patterns
+    :param wave: The wave, with up to date entropies
     :return: Tuple of integers: row, column, state of wave (collapsed/running)
     """
-    # Calculate the entropies for each cell
-    entropies = np.sum(coefficient_matrix.astype(int) * distribution.prob, axis=2)
-
-    # Set entropy to 0 for all collapsed cells
-    entropies[np.sum(coefficient_matrix, axis=2) == 1] = 0
-
-    if np.sum(entropies) == 0:
+    min_entropy = wave.entropies.min()
+    if min_entropy == np.inf:
         return -1, -1, WAVE_COLLAPSED
 
-    # Get all indices of minimal non-zero cells
-    min_indices = np.argwhere(entropies == np.amin(entropies, initial=np.max(entropies), where=entropies > 0))
-
-    # Check if entropy of all cells is 0, i.e. the wave is fully collapsed
-    if min_indices.shape[0] == 0:
-        return -1, -1, WAVE_COLLAPSED
-
-    # Choose a random index from the list of minimum indices
-    min_index = min_indices[np.random.randint(0, min_indices.shape[0])]
-    return int(min_index[0]), int(min_index[1]), RUNNING
+    # Choose a random cell from all cells with the minimal entropy
+    min_indices = np.flatnonzero(wave.entropies == min_entropy)
+    row, col = divmod(int(min_indices[np.random.randint(0, min_indices.shape[0])]), wave.width)
+    return row, col, RUNNING
 
 
 def propagate(min_entropy_pos: Tuple[int, int], wave: Wave, rules: Rules, directions: List[Tuple[int, int]]) -> None:
@@ -84,7 +110,7 @@ def propagate(min_entropy_pos: Tuple[int, int], wave: Wave, rules: Rules, direct
     :param rules: The rules of adjacency
     :param directions: A list of tuples of integers representing the directions in which the cell is being propagated
     """
-    cells, allowed = wave.cells, rules.allowed
+    cells, changed, allowed = wave.cells, wave.changed, rules.allowed
     offsets = [d[0] * wave.stride + d[1] for d in directions]
 
     # create a queue of cells to update, and a set of the cells that are in it
@@ -105,6 +131,7 @@ def propagate(min_entropy_pos: Tuple[int, int], wave: Wave, rules: Rules, direct
             # If the propagation to the adjacent cell changes it, and it is not collapsed, update the wave
             if updated_domain != domain and domain & (domain - 1):
                 cells[adjacent_cell] = updated_domain
+                changed.add(adjacent_cell)
                 if updated_domain & (updated_domain - 1) == 0:
                     if updated_domain == 0:
                         wave.contradiction = True
@@ -132,10 +159,13 @@ def observe(wave: Wave, distribution: Distribution) -> Tuple[Tuple[int, int], in
     if wave.contradiction:
         return (-1, -1), CONTRADICTION
     # Get min pos
-    row, col, status = get_min_entropy_coordinates(wave.to_matrix(), distribution)
+    update_entropies(wave, distribution)
+    row, col, status = get_min_entropy_coordinates(wave)
     # Collapse the cell at the min pos, if not fully collapsed
     if status == RUNNING:
         ind = wave.index((row, col))
         wave.cells[ind] = 1 << distribution.choose(wave.cells[ind])
+        wave.entropies[row * wave.width + col] = np.inf
         wave.num_collapsed += 1
+        wave.observed_changes.append(ind)
     return (row, col), status

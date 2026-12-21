@@ -28,6 +28,10 @@ class Wave:
         self.cells = edge + (side + [full] * width + side) * height + edge
         self.num_collapsed = height * width if num_patterns == 1 else 0
         self.contradiction = num_patterns == 0
+        # Cells that were changed since the last observation, and those that were changed up to and including it
+        self.changed, self.observed_changes = set(), []
+        # The entropy of every cell, infinity for collapsed cells. Filled by the first observation
+        self.entropies = None
 
     def index(self, pos: Tuple[int, int]) -> int:
         """
