@@ -76,9 +76,8 @@ def save_iterations_to_video(images: List[np.ndarray], input_path: str) -> None:
         time_sample_parameter = len(images) // (DEFAULT_FPS * DEFAULT_VIDEO_LENGTH)
 
     # Upscale and subsample over time the images list
-    images = np.array(images)
-    images = np.kron(images[::time_sample_parameter, :, :, :], np.ones((upscale_parameter, upscale_parameter, 1)))
-    images = [images[i] for i in range(images.shape[0])]
+    images = [image.repeat(upscale_parameter, axis=0).repeat(upscale_parameter, axis=1)
+              for image in images[::time_sample_parameter]]
 
     # Save the output video
     out_name = f"WFC_{ntpath.basename(input_path).split('.')[0]}.mp4"
