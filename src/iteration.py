@@ -41,17 +41,6 @@ def get_min_entropy_coordinates(coefficient_matrix: np.ndarray, frequencies: Lis
     return min_index[0], min_index[1], RUNNING
 
 
-def is_cell_collapsed(coefficient_matrix: np.ndarray, cell_pos: Tuple[int, int]) -> bool:
-    """
-    Check if the cell located at `cell_pos` in the `coefficient_matrix` is collapsed.
-
-    :param coefficient_matrix:  A matrix of coefficients representing the wave state.
-    :param cell_pos: Tuple of integers representing the position of the cell in the matrix (x, y).
-    :return: A boolean indicating whether the cell is collapsed (True) or not (False).
-    """
-    return np.sum(coefficient_matrix[cell_pos[0], cell_pos[1], :]) == 1
-
-
 def propagate_cell(orig_cell: Tuple[int, int], direction: Tuple[int, int], coefficient_matrix: np.ndarray,
                    rules: List[Dict[Tuple[int, int], Set[int]]]) -> np.ndarray:
     """
@@ -120,9 +109,8 @@ def propagate(min_entropy_pos: Tuple[int, int],
         for direction in directions:
             adjacent_cell_pos = cell[0] + direction[0], cell[1] + direction[1]
 
-            # If the adjacent cell is not collapsed, propagate to it
-            if in_matrix(adjacent_cell_pos, coefficient_matrix.shape) and not \
-                    is_cell_collapsed(coefficient_matrix, adjacent_cell_pos):
+            # Propagate to collapsed cells too, so a conflict empties the cell and is detected as a contradiction
+            if in_matrix(adjacent_cell_pos, coefficient_matrix.shape):
                 updated_cell = propagate_cell(cell, direction, coefficient_matrix, rules)
 
                 # If the propagation to the adjacent cell changed its wave, update the coefficient matrix
