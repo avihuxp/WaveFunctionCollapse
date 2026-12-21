@@ -79,12 +79,22 @@ def generate_patterns_and_frequencies(path: str, N: int, flip: bool = True, rota
     # Count identical patterns by their raw bytes, in a single pass, keeping the order of first appearance
     patterns = get_patterns_from_image(im, N, flip, rotate)
     count, first = {}, {}
-    for i, key in enumerate(pattern.tobytes() for pattern in patterns):
+    for i, key in enumerate(rows_as_bytes(patterns)):
         if key in count:
             count[key] += 1
         else:
             count[key], first[key] = 1, i
     return {to_tuple(patterns[first[key]]): freq for key, freq in count.items()}
+
+
+def rows_as_bytes(array: np.ndarray) -> List[bytes]:
+    """
+    :param array: An array, at least one dimensional
+    :return: A list with the raw bytes of every entry along the first axis, equal entries have equal bytes
+    """
+    raw = array.tobytes()
+    size = len(raw) // len(array) if len(array) else 1
+    return [raw[i:i + size] for i in range(0, len(raw), size)]
 
 
 def to_ndarray(tup: Tuple) -> Union[Tuple, np.ndarray]:
@@ -175,7 +185,7 @@ def flip_dir(d: Tuple[int, int]) -> Tuple[int, int]:
     return -1 * d[0], -1 * d[1]
 
 
-def get_patterns_from_image(im: np.ndarray, N: int, flip: bool = True, rotate: bool = True) -> List[np.ndarray]:
+def get_patterns_from_image(im: np.ndarray, N: int, flip: bool = True, rotate: bool = True) -> np.ndarray:
     """
     Extracts N by N subimages from an image and returns a dictionary of patterns to their frequency.
     Optionally includes flipped and rotated versions of the subimages.
@@ -184,27 +194,22 @@ def get_patterns_from_image(im: np.ndarray, N: int, flip: bool = True, rotate: b
     :param N: An integer specifying the size of the subimages
     :param flip: A boolean indicating whether to include flipped versions of the subimages (defaults to True)
     :param rotate: A boolean indicating whether to include rotated versions of the subimages (defaults to True)
-    :return: A list of all the patterns of size N*N inside the input_examples image
+    :return: An array of all the patterns of size N*N inside the input_examples image
     """
-    # Generate a list of indices for the rows and columns of the image
-    row_indices = np.arange(im.shape[0] - N + 1)
-    col_indices = np.arange(im.shape[1] - N + 1)
-    # Reshape the array of tiles into a list
-    patterns = []
-    for i in row_indices:
-        for j in col_indices:
-            patterns.append(im[i:i + N, j:j + N, :])
+    channels = im.shape[2]
+    # An image that is smaller than a pattern has no patterns
+    if min(im.shape[:2]) < N:
+        return np.empty((0, N, N, channels), dtype=im.dtype)
+
+    # All N by N windows of the image, row by row
+    patterns = np.lib.stride_tricks.sliding_window_view(im, (N, N, channels)).reshape((-1, N, N, channels))
     # Optionally include flipped and rotated versions of the tiles
     flipped, rotated = [], []
     if flip:
-        flipped = [np.flip(pattern, axis=axis) for axis in [0, 1] for pattern in patterns]
+        flipped = [np.flip(patterns, axis=axis) for axis in [1, 2]]
     if rotate:
-        rotated = [np.rot90(pattern, k=k) for k in range(1, 4) for pattern in patterns]
-    if flip:
-        patterns += flipped
-    if rotate:
-        patterns += rotated
-    return patterns
+        rotated = [np.rot90(patterns, k=k, axes=(1, 2)) for k in range(1, 4)]
+    return np.concatenate([patterns] + flipped + rotated)
 
 
 def to_tuple(array: np.ndarray) -> Union[Tuple, np.ndarray]:
