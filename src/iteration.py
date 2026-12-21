@@ -1,7 +1,9 @@
 from collections import deque
-from typing import List, Tuple, Dict, Set
+from typing import List, Tuple, Dict
 
 import numpy as np
+
+from src.wave import domains_to_masks
 
 CONTRADICTION = -2
 WAVE_COLLAPSED = -1
@@ -53,7 +55,7 @@ def is_cell_collapsed(coefficient_matrix: np.ndarray, cell_pos: Tuple[int, int])
 
 
 def propagate_cell(orig_cell: Tuple[int, int], direction: Tuple[int, int], coefficient_matrix: np.ndarray,
-                   rules: List[Dict[Tuple[int, int], Set[int]]]) -> np.ndarray:
+                   rules: List[Dict[Tuple[int, int], int]]) -> np.ndarray:
     """
     Propagates patterns restrictions from one cell to an adjacent cell in a given direction according to a set of rules.
 
@@ -73,12 +75,11 @@ def propagate_cell(orig_cell: Tuple[int, int], direction: Tuple[int, int], coeff
     # Get the patterns that are valid in the target cell, by index
     possible_patterns_in_orig_cell = np.where(coefficient_matrix[orig_cell])[0]
 
-    # Create a vector full of False with the same shape as the target cell
-    possibilities_in_dir = np.zeros(coefficient_matrix[orig_cell].shape, bool)
-
     # Accumulate all possible patterns in the direction
+    domain = 0
     for pattern in possible_patterns_in_orig_cell:
-        possibilities_in_dir[list(rules[pattern][direction])] = True
+        domain |= rules[pattern][direction]
+    possibilities_in_dir = domains_to_masks([domain], len(rules))[0]
 
     # Multiply the target cell by possible patterns form original cell
     return np.multiply(possibilities_in_dir, valid_patterns_in_adjacent_cell)
@@ -95,7 +96,7 @@ def in_matrix(pos: Tuple[int, int], dims: Tuple[int, ...]) -> bool:
 
 def propagate(min_entropy_pos: Tuple[int, int],
               coefficient_matrix: np.ndarray,
-              rules: List[Dict[Tuple[int, int], Set[int]]],
+              rules: List[Dict[Tuple[int, int], int]],
               directions: List[Tuple[int, int]]) -> np.ndarray:
     """
     This function preforms the propagation part of the wfc algorithm. after collapsing one cell in 'observe',

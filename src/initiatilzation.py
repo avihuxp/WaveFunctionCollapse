@@ -1,6 +1,6 @@
 import math
 import os
-from typing import Tuple, List, Dict, Set, Any, Union
+from typing import Tuple, List, Dict, Any, Union
 
 import numpy as np
 from PIL import Image as Img
@@ -13,7 +13,7 @@ def initialize(input_path: str,
                out_width: int,
                flip: bool,
                rotate: bool) -> Tuple[
-    np.ndarray, List[Tuple[int, int]], List[int], np.ndarray, List[Dict[Tuple[int, int], Set[int]]]]:
+    np.ndarray, List[Tuple[int, int]], List[int], np.ndarray, List[Dict[Tuple[int, int], int]]]:
     """
     Preforms the initialization phase of the wfc algorithm, namely - aggregate the patterns from the
     input_examples image, calculate their frequencies and initiate the coefficient_matrix
@@ -124,10 +124,10 @@ def get_dirs(n: int) -> List[Tuple[int, int]]:
     return dirs
 
 
-def get_rules(patterns: np.ndarray, directions: List[Tuple[int, int]]) -> List[Dict[Tuple[int, int], Set[int]]]:
+def get_rules(patterns: np.ndarray, directions: List[Tuple[int, int]]) -> List[Dict[Tuple[int, int], int]]:
     """
     Creates the rules data structure, which is a list where entry i holds a dictionary that maps offset (x,y) to a
-    set of indices of all patterns matching there
+    set of all patterns matching there. A set of patterns is an integer, with bit j set if pattern j is in the set
 
     :param directions: An array of all surrounding possible offsets
     :param patterns: The list of all the patterns
@@ -140,9 +140,9 @@ def get_rules(patterns: np.ndarray, directions: List[Tuple[int, int]]) -> List[D
         # Group the patterns by the part of them that is overlapped, then look every pattern up in the groups
         groups = {}
         for j, overlap in enumerate(rows_as_bytes(mask_with_offset(patterns, flip_dir(d)))):
-            groups.setdefault(overlap, set()).add(j)
+            groups[overlap] = groups.get(overlap, 0) | 1 << j
         for i, overlap in enumerate(rows_as_bytes(mask_with_offset(patterns, d))):
-            rules[i][d] = groups.get(overlap, set())
+            rules[i][d] = groups.get(overlap, 0)
     return rules
 
 
@@ -216,7 +216,7 @@ SAVE_PATTERNS = False  # Set to True to save all patterns to file
 PRINT_RULES = False  # Set to True to print out all adjacency rules
 
 
-def print_adjacency_rules(rules: List[Dict[Tuple[int, int], Set[int]]]) -> None:
+def print_adjacency_rules(rules: List[Dict[Tuple[int, int], int]]) -> None:
     """
     Prints all adjacency rules
     :param rules: The list of rules per direction per pattern per other pattern
@@ -224,7 +224,7 @@ def print_adjacency_rules(rules: List[Dict[Tuple[int, int], Set[int]]]) -> None:
     for i in range(len(rules)):
         print(f"pattern number {i}:")
         for k, v in rules[i].items():
-            print(f"key: {k}, values: {v}")
+            print(f"key: {k}, values: {({j for j in range(len(rules)) if v >> j & 1})}")
 
 
 def save_patterns(patterns: np.ndarray, freq: List[int], output_path: str = 'output') -> None:
