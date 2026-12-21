@@ -14,7 +14,7 @@ NUM_OF_ITERATIONS_BETWEEN_RENDER = 15  # The number of iterations between render
 
 def save_collapsed_wave(coefficient_matrix: np.ndarray, input_path: str, patterns: np.ndarray) -> np.ndarray:
     """
-    Saves an image of the collapsed wave, with width 1000 and preserves the aspect ratio
+    Saves an image of the collapsed wave, with its longer side 1000 and preserves the aspect ratio
     :param coefficient_matrix: The wave matrix
     :param input_path: The path of the input_examples image
     :param patterns: The numpy array of the patterns
@@ -28,7 +28,7 @@ def save_collapsed_wave(coefficient_matrix: np.ndarray, input_path: str, pattern
     final_image = patterns[np.where(coefficient_matrix[:, :])[2]][:, 0, 0, :].reshape(w, h, num_channels)
 
     # Calculate the upscale_parameter
-    upscale_parameter = (DEFAULT_OUT_VID_HEIGHT, (min(w, h) * DEFAULT_OUT_VID_HEIGHT) // max(w, h))
+    upscale_parameter = (h * DEFAULT_OUT_VID_HEIGHT // max(w, h), w * DEFAULT_OUT_VID_HEIGHT // max(w, h))
 
     # Create the image from the array and up sample it
     im = Img.fromarray(final_image).resize(upscale_parameter, resample=Img.NONE)
