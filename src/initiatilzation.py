@@ -68,13 +68,8 @@ def generate_patterns_and_frequencies(path: str, N: int, flip: bool = True, rota
      1. The input_examples image as numpy array.
      2. A dictionary mapping each pattern as a tuple to its respective frequency
     """
-    # Open the image using PIL and convert the image to a numpy array
-    im = np.array(Img.open(path))
-
-    # Check if the array has more than 3 channels
-    if im.shape[2] > 3:
-        # If the array has more than 3 channels, reduce the number of channels to 3
-        im = im[:, :, :3]
+    # Open the image using PIL and convert it to an RGB numpy array (handles grayscale, palette and alpha)
+    im = np.array(Img.open(path).convert("RGB"))
 
     patterns = get_patterns_from_image(im, N, flip, rotate)
 
