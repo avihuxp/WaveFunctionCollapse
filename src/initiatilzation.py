@@ -76,11 +76,15 @@ def generate_patterns_and_frequencies(path: str, N: int, flip: bool = True, rota
         # If the array has more than 3 channels, reduce the number of channels to 3
         im = im[:, :, :3]
 
+    # Count identical patterns by their raw bytes, in a single pass, keeping the order of first appearance
     patterns = get_patterns_from_image(im, N, flip, rotate)
-
-    patterns = [to_tuple(pattern) for pattern in patterns]
-    pattern_to_freq = {item: patterns.count(item) for item in patterns}
-    return pattern_to_freq
+    count, first = {}, {}
+    for i, key in enumerate(pattern.tobytes() for pattern in patterns):
+        if key in count:
+            count[key] += 1
+        else:
+            count[key], first[key] = 1, i
+    return {to_tuple(patterns[first[key]]): freq for key, freq in count.items()}
 
 
 def to_ndarray(tup: Tuple) -> Union[Tuple, np.ndarray]:
