@@ -51,8 +51,8 @@ def initialize(input_path: str,
     if PRINT_RULES:
         print_adjacency_rules(rules)
 
-    # init the wave
-    wave = Wave(out_height, out_width, len(patterns))
+    # init the wave, a pattern reaches cells that are up to pattern_size - 1 away from it
+    wave = Wave(out_height, out_width, len(patterns), pattern_size - 1)
     return wave, directions, frequencies, patterns, rules
 
 

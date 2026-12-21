@@ -57,15 +57,6 @@ def propagate_cell(domain: int, direction: Tuple[int, int], rules: List[Dict[Tup
     return allowed_domain
 
 
-def in_matrix(pos: Tuple[int, int], dims: Tuple[int, ...]) -> bool:
-    """
-    :param pos: A tuple of integers representing the position of an element in a matrix
-    :param dims: A tuple of integers representing the dimensions of the matrix
-    :return: A boolean indicating whether the given position is within the bounds of the matrix
-    """
-    return 0 <= pos[0] < dims[0] and 0 <= pos[1] < dims[1]
-
-
 def propagate(min_entropy_pos: Tuple[int, int], wave: Wave, rules: List[Dict[Tuple[int, int], int]],
               directions: List[Tuple[int, int]]) -> None:
     """
@@ -79,9 +70,11 @@ def propagate(min_entropy_pos: Tuple[int, int], wave: Wave, rules: List[Dict[Tup
     :param directions: A list of tuples of integers representing the directions in which the cell is being propagated
     """
     cells = wave.cells
+    offsets = [d[0] * wave.stride + d[1] for d in directions]
 
-    # create a queue of positions of cells to update, and a set of the positions that are in it
-    propagation_queue, queued = deque([min_entropy_pos]), {min_entropy_pos}
+    # create a queue of cells to update, and a set of the cells that are in it
+    start = wave.index(min_entropy_pos)
+    propagation_queue, queued = deque([start]), {start}
 
     # Loop until no more cells are left to be updated
     while propagation_queue:
@@ -89,27 +82,25 @@ def propagate(min_entropy_pos: Tuple[int, int], wave: Wave, rules: List[Dict[Tup
         queued.discard(cell)
 
         # For each direction of the current cell
-        for direction in directions:
-            adjacent_cell_pos = cell[0] + direction[0], cell[1] + direction[1]
-            if not in_matrix(adjacent_cell_pos, (wave.height, wave.width)):
-                continue
-            domain = cells[wave.index(adjacent_cell_pos)]
+        for offset, direction in zip(offsets, directions):
+            adjacent_cell = cell + offset
+            domain = cells[adjacent_cell]
 
             # If the adjacent cell is not collapsed, propagate to it
             if domain & (domain - 1):
-                updated_domain = domain & propagate_cell(cells[wave.index(cell)], direction, rules)
+                updated_domain = domain & propagate_cell(cells[cell], direction, rules)
 
                 # If the propagation to the adjacent cell changed it, update the wave
                 if updated_domain != domain:
-                    cells[wave.index(adjacent_cell_pos)] = updated_domain
+                    cells[adjacent_cell] = updated_domain
                     if updated_domain == 0:
                         wave.contradiction = True
                         return
 
                     # if the adjacent cell is not in the propagation_queue, add it
-                    if adjacent_cell_pos not in queued:
-                        queued.add(adjacent_cell_pos)
-                        propagation_queue.append(adjacent_cell_pos)
+                    if adjacent_cell not in queued:
+                        queued.add(adjacent_cell)
+                        propagation_queue.append(adjacent_cell)
 
 
 def observe(wave: Wave, frequencies: List[int]) -> Tuple[Tuple[int, int], int]:
