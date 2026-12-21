@@ -75,9 +75,11 @@ def propagate(min_entropy_pos: Tuple[int, int], wave: Wave, rules: Rules, direct
             # If the propagation to the adjacent cell changes it, and it is not collapsed, update the wave
             if updated_domain != domain and domain & (domain - 1):
                 cells[adjacent_cell] = updated_domain
-                if updated_domain == 0:
-                    wave.contradiction = True
-                    return
+                if updated_domain & (updated_domain - 1) == 0:
+                    if updated_domain == 0:
+                        wave.contradiction = True
+                        return
+                    wave.num_collapsed += 1
 
                 # if the adjacent cell is not in the propagation_queue, add it
                 if adjacent_cell not in queued:
@@ -105,6 +107,7 @@ def observe(wave: Wave, frequencies: List[int]) -> Tuple[Tuple[int, int], int]:
     if status == RUNNING:
         ind = wave.index((row, col))
         wave.cells[ind] = 1 << choose_pattern(wave.cells[ind], frequencies)
+        wave.num_collapsed += 1
     return (row, col), status
 
 

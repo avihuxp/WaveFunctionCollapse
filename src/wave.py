@@ -26,6 +26,7 @@ class Wave:
         full = (1 << num_patterns) - 1
         side, edge = [1] * border, [1] * (self.stride * border)
         self.cells = edge + (side + [full] * width + side) * height + edge
+        self.num_collapsed = height * width if num_patterns == 1 else 0
         self.contradiction = num_patterns == 0
 
     def index(self, pos: Tuple[int, int]) -> int:
