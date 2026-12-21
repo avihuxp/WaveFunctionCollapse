@@ -17,11 +17,12 @@ def get_min_entropy_coordinates(coefficient_matrix: np.ndarray, frequencies: Lis
     :param frequencies: List of frequencies of patterns in the wave
     :return: Tuple of integers: row, column, state of wave (collapsed/running)
     """
-    # Calculate the probability of each pattern
-    prob = np.array(frequencies) / np.sum(frequencies)
+    # Renormalize the frequencies over the patterns each cell still allows
+    weights = coefficient_matrix * np.array(frequencies)
+    prob = weights / np.maximum(np.sum(weights, axis=2, keepdims=True), 1)
 
-    # Calculate the entropies for each cell
-    entropies = np.sum(coefficient_matrix.astype(int) * prob, axis=2)
+    # Calculate the Shannon entropy of each cell, treating 0 * log(0) as 0
+    entropies = -np.sum(prob * np.log(np.where(prob > 0, prob, 1)), axis=2)
 
     # Set entropy to 0 for all collapsed cells
     entropies[np.sum(coefficient_matrix, axis=2) == 1] = 0
