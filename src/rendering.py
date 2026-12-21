@@ -93,25 +93,9 @@ def image_from_coefficients(coefficient_matrix: np.ndarray, patterns: np.ndarray
     :param patterns: The ndarray of the patterns
     :return: The image of the state of the wave function
     """
-    # todo find a more efficient way to do this
-    r, c, num_patterns = coefficient_matrix.shape
-
-    # Create the resulting image of the wave function
-    res = np.empty((r, c, 3))
-
-    pattern_edges = patterns[:, 0, 0]
-
-    # Iterate over all cells of coefficient_matrix
-    for row in range(r):
-        for col in range(c):
-            # For each cell, find the valid patterns in it
-            valid_patterns = np.where(coefficient_matrix[row, col])[0]
-
-            # Assign the corresponding cell in the output to be the mean of all valid patterns in the cell
-            res[row, col] = np.mean(pattern_edges[valid_patterns], axis=0)
-
-    # Return the number of collapsed cells and the result image
-    return res.astype(int)
+    # Every cell is the sum of the colors of its valid patterns, divided by their number
+    color_sums = coefficient_matrix.astype(float) @ patterns[:, 0, 0].astype(float)
+    return (color_sums / np.sum(coefficient_matrix, axis=2, keepdims=True)).astype(int)
 
 
 def num_of_collapsed_cells(coefficient_matrix: np.ndarray) -> int:
