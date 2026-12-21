@@ -1,4 +1,4 @@
-import queue
+from collections import deque
 from typing import List, Tuple, Dict, Set
 
 import numpy as np
@@ -108,13 +108,13 @@ def propagate(min_entropy_pos: Tuple[int, int],
     :param directions: A list of tuples of integers representing the directions in which the cell is being propagated
     :return: the updated coefficient matrix, after propagation
     """
-    # create a queue of positions of cells to update
-    propagation_queue = queue.Queue()
-    propagation_queue.put(min_entropy_pos)
+    # create a queue of positions of cells to update, and a set of the positions that are in it
+    propagation_queue, queued = deque([min_entropy_pos]), {min_entropy_pos}
 
     # Loop until no more cells are left to be updated
-    while not propagation_queue.empty():
-        cell = propagation_queue.get()
+    while propagation_queue:
+        cell = propagation_queue.popleft()
+        queued.discard(cell)
 
         # For each direction of the current cell
         for direction in directions:
@@ -130,8 +130,9 @@ def propagate(min_entropy_pos: Tuple[int, int],
                     coefficient_matrix[adjacent_cell_pos] = updated_cell
 
                     # if the adjacent cell is not in the propagation_queue, add it
-                    if adjacent_cell_pos not in propagation_queue.queue:
-                        propagation_queue.put(adjacent_cell_pos)
+                    if adjacent_cell_pos not in queued:
+                        queued.add(adjacent_cell_pos)
+                        propagation_queue.append(adjacent_cell_pos)
     return coefficient_matrix
 
 
