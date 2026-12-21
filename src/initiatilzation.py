@@ -133,46 +133,32 @@ def get_rules(patterns: np.ndarray, directions: List[Tuple[int, int]]) -> List[D
     :param patterns: The list of all the patterns
     :return:The rules list
     """
-    rules = [{dire: set() for dire in directions} for _ in range(len(patterns))]
-    for i in range(len(patterns)):
-        for d in directions:
-            for j in range(i, len(patterns)):
-                if check_for_match(patterns[i], patterns[j], d):
-                    rules[i][d].add(j)
-                    rules[j][flip_dir(d)].add(i)
+    if len(patterns) == 0:
+        return []
+    rules = [{} for _ in range(len(patterns))]
+    for d in directions:
+        # Group the patterns by the part of them that is overlapped, then look every pattern up in the groups
+        groups = {}
+        for j, overlap in enumerate(rows_as_bytes(mask_with_offset(patterns, flip_dir(d)))):
+            groups.setdefault(overlap, set()).add(j)
+        for i, overlap in enumerate(rows_as_bytes(mask_with_offset(patterns, d))):
+            rules[i][d] = groups.get(overlap, set())
     return rules
 
 
-def mask_with_offset(pattern: np.ndarray, offset: Tuple[int, int]) -> np.ndarray:
+def mask_with_offset(patterns: np.ndarray, offset: Tuple[int, int]) -> np.ndarray:
     """
-    Get a subarray of a pattern based on an offset.
-    This function returns a subarray of `pattern`, which is all entries that are inside the intersection of the
-    `pattern` with another pattern offset by `offset`.
+    Get a subarray of every pattern based on an offset.
+    This function returns a subarray of each of `patterns`, which is all entries that are inside the intersection of the
+    pattern with another pattern offset by `offset`.
 
-    :param pattern: an N*N*channels ndarray.
-    :param offset: a 2D vector.
-    :return: a subarray of `pattern` that intersects with another pattern by 'offset'.
+    :param patterns: a P*N*N*channels ndarray.
+    :param offset: a 2D vector, smaller than N in both axes.
+    :return: a subarray of every pattern that intersects with another pattern by 'offset'.
     """
     x_offset, y_offset = offset
-    if abs(x_offset) > len(pattern) or abs(y_offset) > len(pattern[0]):
-        return np.array([[]])
-    return pattern[max(0, x_offset):min(len(pattern) + x_offset,
-                                        len(pattern)),
-           max(0, y_offset):min(len(pattern[0]) + y_offset, len(pattern[0])), :]
-
-
-def check_for_match(p1: np.ndarray, p2: np.ndarray, offset: Tuple[int, int]) -> bool:
-    """
-    checks whether 2 patterns with a given offset from each other match
-
-    :param p1: first pattern
-    :param p2: second pattern
-    :param offset: offset of the first pattern
-    :return: true if p2 equals to p1_ind with offset
-    """
-    p1_offset = mask_with_offset(p1, offset)
-    p2_offset = mask_with_offset(p2, flip_dir(offset))
-    return np.all(np.equal(p1_offset, p2_offset))
+    _, height, width, _ = patterns.shape
+    return patterns[:, max(0, x_offset):min(height + x_offset, height), max(0, y_offset):min(width + y_offset, width)]
 
 
 def flip_dir(d: Tuple[int, int]) -> Tuple[int, int]:
