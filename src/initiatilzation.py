@@ -6,6 +6,8 @@ import numpy as np
 from PIL import Image as Img
 from matplotlib import pyplot as plt
 
+from src.wave import Wave
+
 
 def initialize(input_path: str,
                pattern_size: int,
@@ -13,10 +15,10 @@ def initialize(input_path: str,
                out_width: int,
                flip: bool,
                rotate: bool) -> Tuple[
-    np.ndarray, List[Tuple[int, int]], List[int], np.ndarray, List[Dict[Tuple[int, int], int]]]:
+    Wave, List[Tuple[int, int]], List[int], np.ndarray, List[Dict[Tuple[int, int], int]]]:
     """
     Preforms the initialization phase of the wfc algorithm, namely - aggregate the patterns from the
-    input_examples image, calculate their frequencies and initiate the coefficient_matrix
+    input_examples image, calculate their frequencies and initiate the wave
     :param input_path: The path to the input_examples image
     :param pattern_size: The size (width and height) of the patterns from the input_examples image, should be as
     small as possible for efficiency, but large enough to catch key features in the input_examples image
@@ -25,7 +27,7 @@ def initialize(input_path: str,
     :param flip: Set to True to calculate all possible flips of pattern as additional patterns
     :param rotate: Set to True to calculate all possible rotation of pattern as additional patterns
     :return: A tuple of:
-        1. The wave matrix
+        1. The wave
         2. A list of all possible offsets for the patterns
         3. A list of all the frequencies of all the patterns
         4. A ndarray of the patterns
@@ -49,9 +51,9 @@ def initialize(input_path: str,
     if PRINT_RULES:
         print_adjacency_rules(rules)
 
-    # init the coefficient_matrix, representing  the wave function
-    coefficient_matrix = np.full((out_height, out_width, len(patterns)), True, dtype=bool)
-    return coefficient_matrix, directions, frequencies, patterns, rules
+    # init the wave
+    wave = Wave(out_height, out_width, len(patterns))
+    return wave, directions, frequencies, patterns, rules
 
 
 def generate_patterns_and_frequencies(path: str, N: int, flip: bool = True, rotate: bool = True) -> Dict[

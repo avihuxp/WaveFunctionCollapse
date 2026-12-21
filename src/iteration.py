@@ -3,7 +3,7 @@ from typing import List, Tuple, Dict
 
 import numpy as np
 
-from src.wave import domains_to_masks
+from src.wave import Wave, domains_to_masks
 
 CONTRADICTION = -2
 WAVE_COLLAPSED = -1
@@ -40,49 +40,21 @@ def get_min_entropy_coordinates(coefficient_matrix: np.ndarray, frequencies: Lis
 
     # Choose a random index from the list of minimum indices
     min_index = min_indices[np.random.randint(0, min_indices.shape[0])]
-    return min_index[0], min_index[1], RUNNING
+    return int(min_index[0]), int(min_index[1]), RUNNING
 
 
-def is_cell_collapsed(coefficient_matrix: np.ndarray, cell_pos: Tuple[int, int]) -> bool:
+def propagate_cell(domain: int, direction: Tuple[int, int], rules: List[Dict[Tuple[int, int], int]]) -> int:
     """
-    Check if the cell located at `cell_pos` in the `coefficient_matrix` is collapsed.
-
-    :param coefficient_matrix:  A matrix of coefficients representing the wave state.
-    :param cell_pos: Tuple of integers representing the position of the cell in the matrix (x, y).
-    :return: A boolean indicating whether the cell is collapsed (True) or not (False).
-    """
-    return np.sum(coefficient_matrix[cell_pos[0], cell_pos[1], :]) == 1
-
-
-def propagate_cell(orig_cell: Tuple[int, int], direction: Tuple[int, int], coefficient_matrix: np.ndarray,
-                   rules: List[Dict[Tuple[int, int], int]]) -> np.ndarray:
-    """
-    Propagates patterns restrictions from one cell to an adjacent cell in a given direction according to a set of rules.
-
-    :param orig_cell: The position of the original cell (x, y) in the coefficient matrix
+    :param domain: The domain of the original cell
     :param direction: The direction to propagate patterns in (dx, dy)
-    :param coefficient_matrix: A matrix of coefficients representing the possible patterns in each cell
-    :param rules: A list of dictionaries, where each dictionary represents the possible patterns that can be
-    propagated in a specific direction for a specific pattern in the original cell.
-    :return: The propagated patterns for the adjacent cell, in the form of a one cell in the matrix of coefficients
+    :param rules: Entry i maps every direction to the domain of all patterns that match pattern i there
+    :return: The domain that the original cell allows its neighbor in that direction to have
     """
-    # Get the coordinates of the cell to which we will propagate
-    adjacent_cell_pos = orig_cell[0] + direction[0], orig_cell[1] + direction[1]
-
-    # Get all valid patterns of the cell to which we will propagate
-    valid_patterns_in_adjacent_cell = coefficient_matrix[adjacent_cell_pos]
-
-    # Get the patterns that are valid in the target cell, by index
-    possible_patterns_in_orig_cell = np.where(coefficient_matrix[orig_cell])[0]
-
-    # Accumulate all possible patterns in the direction
-    domain = 0
-    for pattern in possible_patterns_in_orig_cell:
-        domain |= rules[pattern][direction]
-    possibilities_in_dir = domains_to_masks([domain], len(rules))[0]
-
-    # Multiply the target cell by possible patterns form original cell
-    return np.multiply(possibilities_in_dir, valid_patterns_in_adjacent_cell)
+    allowed_domain = 0
+    for pattern, rule in enumerate(rules):
+        if domain >> pattern & 1:
+            allowed_domain |= rule[direction]
+    return allowed_domain
 
 
 def in_matrix(pos: Tuple[int, int], dims: Tuple[int, ...]) -> bool:
@@ -94,21 +66,20 @@ def in_matrix(pos: Tuple[int, int], dims: Tuple[int, ...]) -> bool:
     return 0 <= pos[0] < dims[0] and 0 <= pos[1] < dims[1]
 
 
-def propagate(min_entropy_pos: Tuple[int, int],
-              coefficient_matrix: np.ndarray,
-              rules: List[Dict[Tuple[int, int], int]],
-              directions: List[Tuple[int, int]]) -> np.ndarray:
+def propagate(min_entropy_pos: Tuple[int, int], wave: Wave, rules: List[Dict[Tuple[int, int], int]],
+              directions: List[Tuple[int, int]]) -> None:
     """
     This function preforms the propagation part of the wfc algorithm. after collapsing one cell in 'observe',
-    this function will propagate this change to all relevant cells.
+    this function will propagate this change to all relevant cells. If a cell is left with no valid patterns the wave is
+    marked as contradicted and the propagation stops, since a cell never regains patterns.
 
     :param min_entropy_pos: A tuple of integers representing the position of the cell that was collapsed in 'observe'
-    :param coefficient_matrix: A numpy array representing the matrix of coefficients of the entire wave
-    :param rules: A list of dictionaries, where each dictionary represents a pattern, and contains a mapping
-    of directions to a set of possible patterns in the direction from the pattern of the dict
+    :param wave: The wave, updated in place
+    :param rules: The rules of adjacency
     :param directions: A list of tuples of integers representing the directions in which the cell is being propagated
-    :return: the updated coefficient matrix, after propagation
     """
+    cells = wave.cells
+
     # create a queue of positions of cells to update, and a set of the positions that are in it
     propagation_queue, queued = deque([min_entropy_pos]), {min_entropy_pos}
 
@@ -120,73 +91,58 @@ def propagate(min_entropy_pos: Tuple[int, int],
         # For each direction of the current cell
         for direction in directions:
             adjacent_cell_pos = cell[0] + direction[0], cell[1] + direction[1]
+            if not in_matrix(adjacent_cell_pos, (wave.height, wave.width)):
+                continue
+            domain = cells[wave.index(adjacent_cell_pos)]
 
             # If the adjacent cell is not collapsed, propagate to it
-            if in_matrix(adjacent_cell_pos, coefficient_matrix.shape) and not \
-                    is_cell_collapsed(coefficient_matrix, adjacent_cell_pos):
-                updated_cell = propagate_cell(cell, direction, coefficient_matrix, rules)
+            if domain & (domain - 1):
+                updated_domain = domain & propagate_cell(cells[wave.index(cell)], direction, rules)
 
-                # If the propagation to the adjacent cell changed its wave, update the coefficient matrix
-                if not np.array_equal(coefficient_matrix[adjacent_cell_pos], updated_cell):
-                    coefficient_matrix[adjacent_cell_pos] = updated_cell
-
-                    # A cell never regains patterns, so a cell with no patterns is a contradiction
-                    if not np.any(updated_cell):
-                        return coefficient_matrix
+                # If the propagation to the adjacent cell changed it, update the wave
+                if updated_domain != domain:
+                    cells[wave.index(adjacent_cell_pos)] = updated_domain
+                    if updated_domain == 0:
+                        wave.contradiction = True
+                        return
 
                     # if the adjacent cell is not in the propagation_queue, add it
                     if adjacent_cell_pos not in queued:
                         queued.add(adjacent_cell_pos)
                         propagation_queue.append(adjacent_cell_pos)
-    return coefficient_matrix
 
 
-def observe(coefficient_matrix: np.ndarray, frequencies: List[int]) -> Tuple[Tuple[int, int], np.ndarray, int]:
+def observe(wave: Wave, frequencies: List[int]) -> Tuple[Tuple[int, int], int]:
     """
     The function preforms the 'observe' phase oof the wfc algorithm. it searches for the cell with the minimal entropy,
     and collapses it, based on possible patterns in the cell and there respective frequencies.
 
-    :param coefficient_matrix: A numpy array representing the matrix of the wave
+    :param wave: The wave, updated in place
     :param frequencies: A list of integers representing the frequency of each pattern withing the input_examples image
     :return: A tuple containing:
      1. A tuple of integers representing the position of the cell with the lowest entropy.
-     2. An updated numpy array of the wave after the collapse.
-     3. An integer representing the status of the wave function.
+     2. An integer representing the status of the wave function.
     """
     # If contradiction
-    if np.any(~np.any(coefficient_matrix, axis=2)):
-        return (-1, -1), coefficient_matrix, CONTRADICTION
+    if wave.contradiction:
+        return (-1, -1), CONTRADICTION
     # Get min pos
-    min_entropy_pos_x, min_entropy_pos_y, status = get_min_entropy_coordinates(coefficient_matrix, frequencies)
-    min_entropy_pos = (min_entropy_pos_x, min_entropy_pos_y)
-    # If fully collapsed
-    if status == WAVE_COLLAPSED:
-        return (min_entropy_pos_x, min_entropy_pos_y), coefficient_matrix, WAVE_COLLAPSED
-    # Collapse the cell at min_entropy_pos
-    coefficient_matrix = collapse_single_cell(coefficient_matrix, frequencies, min_entropy_pos)
-    return min_entropy_pos, coefficient_matrix, RUNNING
+    row, col, status = get_min_entropy_coordinates(wave.to_matrix(), frequencies)
+    # Collapse the cell at the min pos, if not fully collapsed
+    if status == RUNNING:
+        ind = wave.index((row, col))
+        wave.cells[ind] = 1 << choose_pattern(wave.cells[ind], frequencies)
+    return (row, col), status
 
 
-def collapse_single_cell(coefficient_matrix: np.ndarray, frequencies: List[int],
-                         min_entropy_pos: Tuple[int, int]) -> np.ndarray:
+def choose_pattern(domain: int, frequencies: List[int]) -> int:
     """
-    Collapses a single cell at min_entropy_pos to a single pattern, randomly weighted by the frequencies.
+    Chooses a pattern randomly, weighted by the frequencies.
 
-    :param coefficient_matrix: A numpy array representing the matrix of the wave
+    :param domain: The domain of a cell
     :param frequencies: A list of integers representing the frequency of each pattern withing the input_examples image
-    :param min_entropy_pos: the position of the cell to collapse
-    :return: the update matrix of the wave, with the cell collapsed
+    :return: The index of the chosen pattern
     """
-    # Get indices of optional patterns at min_entropy_pos
-    relevant_ind = np.where(coefficient_matrix[min_entropy_pos])[0]
-
-    # Get frequencies for relevant patterns at min_entropy_pos
+    relevant_ind = np.flatnonzero(domains_to_masks([domain], len(frequencies))[0])
     relevant_freq = np.array(frequencies)[relevant_ind]
-
-    # Collapse cell to a pattern randomly, weighted by the frequencies
-    chosen_pattern_ind = np.random.choice(relevant_ind, p=relevant_freq / np.sum(relevant_freq))
-
-    # Set possibility of all patterns other than the chosen pattern to False
-    coefficient_matrix[min_entropy_pos] = np.full(coefficient_matrix[min_entropy_pos].shape[0], False, dtype=bool)
-    coefficient_matrix[min_entropy_pos[0], min_entropy_pos[1], chosen_pattern_ind] = True
-    return coefficient_matrix
+    return int(np.random.choice(relevant_ind, p=relevant_freq / np.sum(relevant_freq)))

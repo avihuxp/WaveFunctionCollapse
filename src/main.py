@@ -27,9 +27,9 @@ def wave_function_collapse(input_path: str, pattern_size: int, out_height: int, 
     :param render_video: Set to True to render video of the run of the algorithm
     :return: A numpy array representing the output image
     """
-    # Get the initial coefficient_matrix, patterns, frequencies, rules and directions of offsets
-    coefficient_matrix, directions, frequencies, patterns, rules = initialize(input_path, pattern_size, out_height,
-                                                                              out_width, flip, rotate)
+    # Get the initial wave, patterns, frequencies, rules and directions of offsets
+    wave, directions, frequencies, patterns, rules = initialize(input_path, pattern_size, out_height, out_width, flip,
+                                                                rotate)
 
     # Initialize control parameters
     status = 1
@@ -37,30 +37,31 @@ def wave_function_collapse(input_path: str, pattern_size: int, out_height: int, 
 
     # If render_video, initialize the images list
     if render_video:
-        images = [image_from_coefficients(coefficient_matrix, patterns)]
+        images = [image_from_coefficients(wave.to_matrix(), patterns)]
 
     # Iterate over the steps of the algorithm: observe, collapse, propagate until the wave collapses
     while status != WAVE_COLLAPSED:
         iteration += 1
         # Observe and collapse
-        min_entropy_pos, coefficient_matrix, status = observe(coefficient_matrix, frequencies)
+        min_entropy_pos, status = observe(wave, frequencies)
 
         if status == CONTRADICTION:
             print(FOUND_CONTRADICTION_MSG)
             exit(-1)
 
-        number_of_collapsed_cells = num_of_collapsed_cells(coefficient_matrix)
+        number_of_collapsed_cells = num_of_collapsed_cells(wave.to_matrix())
 
         # Update the progress bar
         progress_bar(out_height * out_width, number_of_collapsed_cells)
 
         # If render_video, add current iteration to the images list
         if render_video:
-            images.append(image_from_coefficients(coefficient_matrix, patterns))
+            images.append(image_from_coefficients(wave.to_matrix(), patterns))
 
         # If the wave collapsed, stop the iterations
         if status == WAVE_COLLAPSED:
             print(WAVE_COLLAPSED_MSG)
+            coefficient_matrix = wave.to_matrix()
             show_iteration(iteration, patterns, coefficient_matrix)
 
             # If render_video, save the image list to a video
@@ -72,7 +73,7 @@ def wave_function_collapse(input_path: str, pattern_size: int, out_height: int, 
 
         # If render_iterations and NUM_OF_ITERATIONS_BETWEEN_RENDER passed from last render, render this iteration
         if render_iterations and iteration % NUM_OF_ITERATIONS_BETWEEN_RENDER == 0:
-            show_iteration(iteration, patterns, coefficient_matrix)
+            show_iteration(iteration, patterns, wave.to_matrix())
 
         # Propagate
-        coefficient_matrix = propagate(min_entropy_pos, coefficient_matrix, rules, directions)
+        propagate(min_entropy_pos, wave, rules, directions)
