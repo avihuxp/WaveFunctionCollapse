@@ -65,7 +65,13 @@ class Rules:
         :param rules: Entry i maps every direction to the domain of all patterns that match pattern i there
         :param directions: The list of all possible offsets
         """
-        self.rules, self.directions = rules, directions
+        self.num_patterns = len(rules)
+        self.shifts = [k * self.num_patterns for k in range(len(directions))]
+        self.full = (1 << self.num_patterns) - 1
+        # All directions of a pattern are packed to a single integer, so that they are all accumulated at once
+        self.packed = [sum(rule[d] << shift for d, shift in zip(directions, self.shifts)) for rule in rules]
+        # Table b maps a value of the b'th byte of a domain to the accumulated rules of the patterns in that byte
+        self.byte_tables = [{} for _ in range((self.num_patterns + 7) // 8)]
         self.cache = {}
 
     def allowed(self, domain: int) -> List[int]:
@@ -75,10 +81,20 @@ class Rules:
         """
         result = self.cache.get(domain)
         if result is None:
-            result = [0] * len(self.directions)
-            for pattern, rule in enumerate(self.rules):
-                if domain >> pattern & 1:
-                    result = [union | rule[d] for union, d in zip(result, self.directions)]
+            total = 0
+            for first, (byte, table) in enumerate(
+                    zip(domain.to_bytes(len(self.byte_tables), 'little'), self.byte_tables)):
+                if byte:
+                    union = table.get(byte)
+                    if union is None:
+                        union = 0
+                        for bit in range(8):
+                            if byte >> bit & 1:
+                                union |= self.packed[8 * first + bit]
+                        table[byte] = union
+                    total |= union
+            full = self.full
+            result = [total >> shift & full for shift in self.shifts]
             if len(self.cache) >= MAX_CACHED_DOMAINS:
                 self.cache.clear()
             self.cache[domain] = result
