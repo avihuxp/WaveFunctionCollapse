@@ -1,6 +1,8 @@
-from typing import List, Tuple
+from typing import Dict, List, Tuple
 
 import numpy as np
+
+MAX_CACHED_DOMAINS = 20000  # The caches that are keyed by a domain are emptied when they reach this size
 
 
 class Wave:
@@ -51,3 +53,33 @@ def domains_to_masks(domains: List[int], num_patterns: int) -> np.ndarray:
     num_bytes = (num_patterns + 7) // 8
     raw = np.frombuffer(b''.join([domain.to_bytes(num_bytes, 'little') for domain in domains]), dtype=np.uint8)
     return np.unpackbits(raw.reshape((-1, num_bytes)), axis=1, count=num_patterns, bitorder='little').astype(bool)
+
+
+class Rules:
+    """
+    The rules of adjacency, arranged for propagation: for a given domain, which patterns can be in each of the directions.
+    """
+
+    def __init__(self, rules: List[Dict[Tuple[int, int], int]], directions: List[Tuple[int, int]]):
+        """
+        :param rules: Entry i maps every direction to the domain of all patterns that match pattern i there
+        :param directions: The list of all possible offsets
+        """
+        self.rules, self.directions = rules, directions
+        self.cache = {}
+
+    def allowed(self, domain: int) -> List[int]:
+        """
+        :param domain: The domain of a cell
+        :return: For every direction, the domain that the cell allows its neighbor in that direction to have
+        """
+        result = self.cache.get(domain)
+        if result is None:
+            result = [0] * len(self.directions)
+            for pattern, rule in enumerate(self.rules):
+                if domain >> pattern & 1:
+                    result = [union | rule[d] for union, d in zip(result, self.directions)]
+            if len(self.cache) >= MAX_CACHED_DOMAINS:
+                self.cache.clear()
+            self.cache[domain] = result
+        return result

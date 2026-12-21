@@ -1,9 +1,9 @@
 from collections import deque
-from typing import List, Tuple, Dict
+from typing import List, Tuple
 
 import numpy as np
 
-from src.wave import Wave, domains_to_masks
+from src.wave import Rules, Wave, domains_to_masks
 
 CONTRADICTION = -2
 WAVE_COLLAPSED = -1
@@ -43,22 +43,7 @@ def get_min_entropy_coordinates(coefficient_matrix: np.ndarray, frequencies: Lis
     return int(min_index[0]), int(min_index[1]), RUNNING
 
 
-def propagate_cell(domain: int, direction: Tuple[int, int], rules: List[Dict[Tuple[int, int], int]]) -> int:
-    """
-    :param domain: The domain of the original cell
-    :param direction: The direction to propagate patterns in (dx, dy)
-    :param rules: Entry i maps every direction to the domain of all patterns that match pattern i there
-    :return: The domain that the original cell allows its neighbor in that direction to have
-    """
-    allowed_domain = 0
-    for pattern, rule in enumerate(rules):
-        if domain >> pattern & 1:
-            allowed_domain |= rule[direction]
-    return allowed_domain
-
-
-def propagate(min_entropy_pos: Tuple[int, int], wave: Wave, rules: List[Dict[Tuple[int, int], int]],
-              directions: List[Tuple[int, int]]) -> None:
+def propagate(min_entropy_pos: Tuple[int, int], wave: Wave, rules: Rules, directions: List[Tuple[int, int]]) -> None:
     """
     This function preforms the propagation part of the wfc algorithm. after collapsing one cell in 'observe',
     this function will propagate this change to all relevant cells. If a cell is left with no valid patterns the wave is
@@ -69,7 +54,7 @@ def propagate(min_entropy_pos: Tuple[int, int], wave: Wave, rules: List[Dict[Tup
     :param rules: The rules of adjacency
     :param directions: A list of tuples of integers representing the directions in which the cell is being propagated
     """
-    cells = wave.cells
+    cells, allowed = wave.cells, rules.allowed
     offsets = [d[0] * wave.stride + d[1] for d in directions]
 
     # create a queue of cells to update, and a set of the cells that are in it
@@ -82,25 +67,22 @@ def propagate(min_entropy_pos: Tuple[int, int], wave: Wave, rules: List[Dict[Tup
         queued.discard(cell)
 
         # For each direction of the current cell
-        for offset, direction in zip(offsets, directions):
+        for offset, allowed_domain in zip(offsets, allowed(cells[cell])):
             adjacent_cell = cell + offset
             domain = cells[adjacent_cell]
+            updated_domain = domain & allowed_domain
 
-            # If the adjacent cell is not collapsed, propagate to it
-            if domain & (domain - 1):
-                updated_domain = domain & propagate_cell(cells[cell], direction, rules)
+            # If the propagation to the adjacent cell changes it, and it is not collapsed, update the wave
+            if updated_domain != domain and domain & (domain - 1):
+                cells[adjacent_cell] = updated_domain
+                if updated_domain == 0:
+                    wave.contradiction = True
+                    return
 
-                # If the propagation to the adjacent cell changed it, update the wave
-                if updated_domain != domain:
-                    cells[adjacent_cell] = updated_domain
-                    if updated_domain == 0:
-                        wave.contradiction = True
-                        return
-
-                    # if the adjacent cell is not in the propagation_queue, add it
-                    if adjacent_cell not in queued:
-                        queued.add(adjacent_cell)
-                        propagation_queue.append(adjacent_cell)
+                # if the adjacent cell is not in the propagation_queue, add it
+                if adjacent_cell not in queued:
+                    queued.add(adjacent_cell)
+                    propagation_queue.append(adjacent_cell)
 
 
 def observe(wave: Wave, frequencies: List[int]) -> Tuple[Tuple[int, int], int]:

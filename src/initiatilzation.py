@@ -6,7 +6,7 @@ import numpy as np
 from PIL import Image as Img
 from matplotlib import pyplot as plt
 
-from src.wave import Wave
+from src.wave import Rules, Wave
 
 
 def initialize(input_path: str,
@@ -15,7 +15,7 @@ def initialize(input_path: str,
                out_width: int,
                flip: bool,
                rotate: bool) -> Tuple[
-    Wave, List[Tuple[int, int]], List[int], np.ndarray, List[Dict[Tuple[int, int], int]]]:
+    Wave, List[Tuple[int, int]], List[int], np.ndarray, Rules]:
     """
     Preforms the initialization phase of the wfc algorithm, namely - aggregate the patterns from the
     input_examples image, calculate their frequencies and initiate the wave
@@ -53,7 +53,7 @@ def initialize(input_path: str,
 
     # init the wave, a pattern reaches cells that are up to pattern_size - 1 away from it
     wave = Wave(out_height, out_width, len(patterns), pattern_size - 1)
-    return wave, directions, frequencies, patterns, rules
+    return wave, directions, frequencies, patterns, Rules(rules, directions)
 
 
 def generate_patterns_and_frequencies(path: str, N: int, flip: bool = True, rotate: bool = True) -> Dict[
