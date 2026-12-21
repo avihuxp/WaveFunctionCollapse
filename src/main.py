@@ -49,17 +49,14 @@ def wave_function_collapse(input_path: str, pattern_size: int, out_height: int, 
             print(FOUND_CONTRADICTION_MSG)
             exit(-1)
 
-        # Get current progress status
-        image = image_from_coefficients(coefficient_matrix, patterns)
-
         number_of_collapsed_cells = num_of_collapsed_cells(coefficient_matrix)
 
         # Update the progress bar
         progress_bar(out_height * out_width, number_of_collapsed_cells)
 
         # If render_video, add current iteration to the images list
-        if render_video and not status == WAVE_COLLAPSED:
-            images.append(image)
+        if render_video:
+            images.append(image_from_coefficients(coefficient_matrix, patterns))
 
         # If the wave collapsed, stop the iterations
         if status == WAVE_COLLAPSED:
@@ -68,7 +65,6 @@ def wave_function_collapse(input_path: str, pattern_size: int, out_height: int, 
 
             # If render_video, save the image list to a video
             if render_video:
-                images.append(image)
                 save_iterations_to_video(images, input_path)
 
             # Save the output image and return it
