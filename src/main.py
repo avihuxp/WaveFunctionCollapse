@@ -2,7 +2,7 @@ import numpy as np
 
 from src.initiatilzation import initialize
 from src.iteration import Distribution, WAVE_COLLAPSED, observe, CONTRADICTION, propagate
-from src.rendering import image_from_coefficients, progress_bar, show_iteration, save_iterations_to_video, \
+from src.rendering import image_from_coefficients, progress_bar, progress_percentage, show_iteration, save_iterations_to_video, \
     save_collapsed_wave, NUM_OF_ITERATIONS_BETWEEN_RENDER
 
 WAVE_COLLAPSED_MSG = "\nwave collapsed!"
@@ -35,6 +35,7 @@ def wave_function_collapse(input_path: str, pattern_size: int, out_height: int, 
     # Initialize control parameters
     status = 1
     iteration = 0
+    percentage = -1
 
     # If render_video, initialize the images list
     if render_video:
@@ -50,8 +51,10 @@ def wave_function_collapse(input_path: str, pattern_size: int, out_height: int, 
             print(FOUND_CONTRADICTION_MSG)
             exit(-1)
 
-        # Update the progress bar
-        progress_bar(out_height * out_width, wave.num_collapsed)
+        # Update the progress bar, if there is a change to show
+        if progress_percentage(out_height * out_width, wave.num_collapsed) != percentage:
+            percentage = progress_percentage(out_height * out_width, wave.num_collapsed)
+            progress_bar(out_height * out_width, wave.num_collapsed)
 
         # If render_video, add current iteration to the images list
         if render_video:

@@ -106,6 +106,15 @@ def num_of_collapsed_cells(coefficient_matrix: np.ndarray) -> int:
     return np.count_nonzero(np.sum(coefficient_matrix, axis=2) == 1)
 
 
+def progress_percentage(max_work: int, curr_work: int) -> int:
+    """
+    :param max_work: Total work to be done, in this case - number of cells to collapse
+    :param curr_work: The amount of work done so far, in this case - number of cells collapsed
+    :return: The percentage of work done
+    """
+    return int(100 * (curr_work / float(max_work)))
+
+
 def progress_bar(max_work: int, curr_work: int) -> None:
     """
     Prints a progress bar of the algorithm run to stdout
@@ -113,7 +122,7 @@ def progress_bar(max_work: int, curr_work: int) -> None:
     :param curr_work: The amount of work done so far, in this case - number of cells collapsed
     """
     # Calculate percentage of work done
-    percentage = int(100 * (curr_work / float(max_work)))
+    percentage = progress_percentage(max_work, curr_work)
 
     # Create and print the progress bar
     bar = '█' * percentage + '-' * (100 - percentage)
